@@ -12,7 +12,7 @@
     --grid:#2a322c;
     --grid-strong:#3a453d;
     --ink:#dce4da;
-    --ink-dim:#8a9690;
+    --ink-dim:#a9b6ae;
     --accent:#7fe0a0;
     --accent-2:#e8a33d;
     --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
@@ -25,31 +25,31 @@
     font-family:var(--mono);
     min-height:100vh;
   }
-  header{padding:26px 28px 16px; border-bottom:1px solid var(--grid);}
+  header{max-width:1200px; margin:auto; padding:42px 28px 8px;}
   header .kicker{color:var(--accent); font-size:11px; letter-spacing:0.18em; text-transform:uppercase; margin:0 0 6px;}
   header h1{margin:0; font-size:24px; font-weight:600;}
-  header p{margin:10px 0 0; color:var(--ink-dim); font-size:12.5px; max-width:70ch;}
+  header p{margin:10px 0 0; color:var(--ink-dim); font-size:14px; max-width:70ch; line-height:1.7;}
   main{
     max-width:1200px;
     margin:0 auto;
-    padding:40px 28px;
+    padding:24px 28px;
     display:grid;
     grid-template-columns: 1fr 1fr 1fr;
-    gap:1px;
-    background:var(--grid);
+    gap:16px;
   }
   @media (max-width:900px){ main{grid-template-columns:1fr 1fr;} }
   @media (max-width:600px){ main{grid-template-columns:1fr;} }
   a.card{
-    display:block;
+    display:flex; flex-direction:column; border-radius:12px;
     background:var(--panel);
     padding:26px 24px;
     text-decoration:none;
     color:var(--ink);
-    border:1px solid transparent;
+    border:1px solid var(--grid-strong);
     transition:border-color 0.12s, background 0.12s;
   }
-  a.card:hover{ border-color:var(--accent); background:var(--panel-2); }
+  a.card svg { width:100%; height:88px; margin:16px 0 8px; color:var(--accent); background:var(--bg); border-radius:6px; }
+  a.card:hover, a.card:focus-visible{ border-color:var(--accent); background:var(--panel-2); }
   a.card .num{
     color:var(--accent-2);
     font-size:11px;
@@ -67,7 +67,7 @@
     line-height:1.6;
   }
   a.card .go{
-    margin-top:14px;
+    margin-top:auto; padding-top:18px;
     color:var(--accent);
     font-size:11.5px;
     letter-spacing:0.06em;
@@ -86,27 +86,30 @@
 <header>
   <p class="kicker">Instrument Panel</p>
   <h1>データ可視化ツール集</h1>
-  <p>ブラウザだけで動く分析ツール集です。入力データはすべてブラウザ内で処理され、外部には送信されません。</p>
+  <p>表を貼り付けるか、CSV・TSV・TXTを開いて分析できます。入力データはブラウザ内で処理し、外部には送信しません。</p>
 </header>
 
 <main>
   <a class="card" href="histogram.html">
     <div class="num">01 / FREQUENCY</div>
+    <svg viewBox="0 0 224 88" aria-hidden="true"><path stroke="currentColor" stroke-width="18" d="M20 77V67 M43 77V55 M66 77V41 M89 77V18 M112 77V9 M135 77V27 M158 77V34 M181 77V58 M204 77V64"/></svg>
     <h2>ヒストグラム</h2>
     <p>数値の並びから頻度分布を作成。ビン数の自動計算、対数軸、密度正規化、CSV / SVG出力に対応。</p>
-    <div class="go">開く →</div>
+    <div class="go">1つの値の分布を調べる →</div>
   </a>
   <a class="card" href="scatter-matrix.html">
     <div class="num">02 / PAIRWISE</div>
+    <svg viewBox="0 0 224 88" aria-hidden="true"><g fill="currentColor"><circle cx="16" cy="65" r="3"/><circle cx="25" cy="68" r="3"/><circle cx="28" cy="55" r="3"/><circle cx="42" cy="59" r="3"/><circle cx="51" cy="62" r="3"/><circle cx="68" cy="47" r="3"/><circle cx="79" cy="45" r="3"/><circle cx="84" cy="57" r="3"/><circle cx="90" cy="39" r="3"/><circle cx="92" cy="51" r="3"/><circle cx="98" cy="49" r="3"/><circle cx="110" cy="40" r="3"/><circle cx="112" cy="45" r="3"/><circle cx="127" cy="26" r="3"/><circle cx="132" cy="40" r="3"/><circle cx="139" cy="33" r="3"/><circle cx="153" cy="31" r="3"/><circle cx="143" cy="20" r="3"/><circle cx="165" cy="21" r="3"/><circle cx="169" cy="30" r="3"/><circle cx="176" cy="13" r="3"/><circle cx="190" cy="23" r="3"/><circle cx="201" cy="16" r="3"/></g></svg>
     <h2>散布図行列</h2>
     <p>複数列の数値データから、全変数の組み合わせを総当たりで並べた散布図行列を作成。対角はヒストグラム、相関係数表示、数万行でも高速描画。</p>
-    <div class="go">開く →</div>
+    <div class="go">変数どうしの関係を見る →</div>
   </a>
   <a class="card" href="violin.html">
     <div class="num">03 / SHAPE</div>
+    <svg viewBox="0 0 224 88" aria-hidden="true"><g fill="currentColor" fill-opacity=".7"><path d="M47 11C43 30 34 34 34 40S10 67 47 78C84 67 60 46 60 40S51 30 47 11ZM112 8C69 22 103 46 103 55Q103 62 112 77Q121 62 121 55C121 46 155 22 112 8ZM177 16C131 35 175 42 159 55Q148 69 177 75Q206 69 195 55C179 42 223 35 177 16Z"/></g><path stroke="#f8bd60" stroke-width="3" d="M47 41V65 M112 20V41 M177 28V61"/></svg>
     <h2>バイオリンチャート</h2>
     <p>グループごとの数値データからカーネル密度推定で分布形状を描画。複数グループの分布を並べて比較できる。SVG出力に対応。</p>
-    <div class="go">開く →</div>
+    <div class="go">グループ間の分布を比べる →</div>
   </a>
 </main>
 

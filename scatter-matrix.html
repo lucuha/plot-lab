@@ -109,6 +109,7 @@
   }
   footer{padding:14px 28px; color:var(--ink-dim); font-size:11px; border-top:1px solid var(--grid);}
 </style>
+<link rel="stylesheet" href="plot-input.css">
 </head>
 <body>
 
@@ -121,9 +122,15 @@
 
 <main class="layout">
 
-  <section class="panel input-panel">
-    <h2>データ入力</h2>
-    <textarea id="dataInput" placeholder="1行目に列名（任意）&#10;x, y, z&#10;1, 2, 3&#10;4, 5, 6">x, y, z
+  <section class="panel input-panel" id="input">
+    <h2><label for="dataInput">データ入力</label></h2>
+    <div class="input-actions">
+      <input id="fileInput" type="file" accept=".csv,.tsv,.txt,text/plain,text/csv,text/tab-separated-values" hidden>
+      <button id="openFile" type="button">ファイルを開く</button>
+      <button id="useExample" type="button">サンプルに戻す</button>
+    </div>
+    <p id="inputStatus" role="status">サンプルデータ</p>
+    <textarea id="dataInput" aria-describedby="inputHint" placeholder="1行目に列名（任意）&#10;x, y, z&#10;1, 2, 3&#10;4, 5, 6">x, y, z
 1.2, 3.4, 5.1
 2.1, 2.9, 4.7
 3.5, 5.0, 6.2
@@ -139,12 +146,13 @@
 4.6, 6.5, 7.4
 0.9, 1.6, 3.4
 3.3, 4.9, 6.0</textarea>
-    <p class="hint">列はカンマ・タブ・スペース区切り。エクセルから複数列をコピーして貼り付け可。1行目が数値でない場合は列名（ヘッダー）として扱います。テキスト/CSVファイルのドロップにも対応。</p>
+    <a class="jump" href="#graph">グラフを見る ↓</a>
+    <p class="hint" id="inputHint">列はカンマ・タブ・スペース区切り。エクセルから複数列をコピーして貼り付け可。1行目が数値でない場合は列名（ヘッダー）として扱います。CSV・TSV・TXT（5 MB まで）はドロップも可能。</p>
 
     <h2>使用する変数</h2>
     <div class="varlist" id="varList"></div>
 
-    <div class="warning" id="warningBox"></div>
+    <div class="warning" id="warningBox" role="status"></div>
 
     <div class="readout">
       <h2>表示設定</h2>
@@ -170,9 +178,9 @@
     </div>
   </section>
 
-  <section class="panel chart-panel">
-    <div class="chart-head"><h2 style="margin:0;">散布図行列</h2></div>
-    <div class="chart-wrap" id="chartWrap">
+  <section class="panel chart-panel" id="graph">
+    <div class="chart-head"><a class="jump" href="#input">↑ 入力へ戻る</a><h2 style="margin:0;">散布図行列</h2></div>
+    <div class="chart-wrap" id="chartWrap" tabindex="0" role="region" aria-label="グラフ">
       <div class="empty-state" id="emptyState">データを入力してください（自動で描画されます）</div>
       <canvas id="chart" style="display:none;"></canvas>
     </div>
@@ -182,6 +190,7 @@
 
 <footer>すべての処理はブラウザ内で完結します。入力データは外部に送信されません。</footer>
 
+<script src="plot-input.js"></script>
 <script>
 (function(){
   "use strict";
@@ -225,20 +234,21 @@
   }
 
   function parseTable(text){
-    const lines = text.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
+    const lines = text.split(/\r?\n/).filter(l => l.trim().length > 0);
     if(lines.length === 0) return { names: [], columns: [], skipped: 0, rowCount: 0 };
 
     // delimiter is decided once from the first line: comma/tab/semicolon if present
     // (so header names may contain spaces), otherwise whitespace
-    const delim = /[,\t;]/.test(lines[0]) ? /\s*[,\t;]\s*/ : /\s+/;
-    const splitLine = l => l.split(delim).filter(s => s.length > 0);
+    const delim = PlotInput.delimiter(lines[0]);
+    // Do not collapse missing cells: "1,,3" must never become the pair (1,3).
+    const splitLine = l => PlotInput.fields(l, delim);
 
     const firstTokens = splitLine(lines[0]);
     const firstIsHeader = firstTokens.some(t => !Number.isFinite(Number(t)));
 
     let names, dataLines;
     if(firstIsHeader){
-      names = firstTokens;
+      names = firstTokens.map((name, i) => name || "var" + (i + 1));
       dataLines = lines.slice(1);
     } else {
       names = firstTokens.map((_, i) => 'var' + (i+1));
@@ -255,7 +265,7 @@
       if(tokens.length !== colCount){ skipped++; continue; }
       for(let i=0;i<colCount;i++){
         const v = Number(tokens[i]);
-        if(!Number.isFinite(v)){ skipped++; continue outer; }
+        if(tokens[i] === "" || !Number.isFinite(v)){ skipped++; continue outer; }
         row[i] = v;
       }
       for(let i=0;i<colCount;i++) columns[i].push(row[i]);
@@ -274,9 +284,9 @@
     const key = names.join('\u0000');
     if(key === selKey) return; // unchanged: keep DOM and state
     selKey = key;
-    selected = names.map(() => true);
+    selected = names.map((_, i) => i < 12);
     varList.innerHTML = names.map((n, i) =>
-      `<label><input type="checkbox" data-idx="${i}" checked><span class="swatch"></span>${esc(n)}</label>`
+      `<label><input type="checkbox" data-idx="${i}" ${selected[i] ? "checked" : ""}><span class="swatch"></span>${esc(n)}</label>`
     ).join('');
   }
   varList.addEventListener('change', e => {
@@ -372,7 +382,7 @@
     const W = margin.left + plotSize + margin.right;
     const H = margin.top + plotSize + margin.bottom;
 
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = Math.min(window.devicePixelRatio || 1, 3800 / Math.max(W, H));
     canvas.width = Math.round(W * dpr);
     canvas.height = Math.round(H * dpr);
     canvas.style.width = W + 'px';
@@ -530,6 +540,12 @@
     const activeIdx = [];
     parsed.names.forEach((_, i) => { if(selected[i]) activeIdx.push(i); });
 
+    // The original unbounded n² raster could exhaust memory on wide files.
+    if(activeIdx.length > 40){
+      showWarning('一度に描画する変数を40列以内に絞ってください。');
+      hideChart();
+      return;
+    }
     if(activeIdx.length < 2){
       showWarning('散布図行列の作成には2つ以上の変数（列）が必要です。');
       hideChart();
@@ -544,7 +560,8 @@
     }
 
     const msgs = [];
-    if(parsed.skipped > 0) msgs.push(`${parsed.skipped}行を読み込めずスキップしました（列数不一致または非数値）。`);
+    if(parsed.names.length > 12) msgs.push('初期表示は先頭12列です。使用する変数で最大40列まで選べます。');
+    if(parsed.skipped > 0) msgs.push(`${parsed.skipped}行を読み込めずスキップしました（欠損・列数不一致・非数値）。`);
     if(activeIdx.length > 8) msgs.push('変数が多いため描画が大きくなります。横スクロールでご覧ください。');
     showWarning(msgs.join(' '));
 
@@ -590,14 +607,6 @@
       document.body.removeChild(a);
       setTimeout(() => URL.revokeObjectURL(url), 0);
     }, 'image/png');
-  });
-
-  dataInput.addEventListener('dragover', e => e.preventDefault());
-  dataInput.addEventListener('drop', e => {
-    const f = e.dataTransfer && e.dataTransfer.files[0];
-    if(!f) return;
-    e.preventDefault();
-    f.text().then(t => { dataInput.value = t; run(); });
   });
 
   run();
