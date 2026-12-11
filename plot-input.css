@@ -1,0 +1,28 @@
+/* Keep wide charts and long labels inside their own panels. */
+:root { --ink-dim:#a9b6ae; }
+.panel, .row > .field, .stat { min-width:0; }
+.panel, .stat { overflow-wrap:anywhere; }
+header nav { flex-wrap:wrap; gap:4px 16px; }
+header nav a { font-size:13px; padding:6px 0; }
+.panel h2, .field label, .hint, .warning { font-size:12px; }
+.panel .hint { line-height:1.65; }
+.input-actions { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px; }
+.input-actions button { padding:9px 12px; min-height:42px; border-radius:5px; color:var(--ink); }
+#openFile { background:var(--accent); border-color:var(--accent); color:var(--bg); font-weight:700; }
+#openFile:hover { background:#acf2c3; }
+#inputStatus { font-size:12px; color:var(--accent); margin:0 0 7px; }
+#inputStatus.input-error { color:var(--danger); }
+.jump { display:none; }
+:focus-visible { outline:2px solid var(--accent-2); outline-offset:3px; }
+@media (max-width:860px) {
+  .jump { display:inline-block; font-size:13px; padding:10px 0; color:var(--accent); }
+  header, .panel, footer { padding:16px; }
+  .chart-panel { min-height:0; }
+  .chart-wrap { flex:none; height:clamp(380px, 65vh, 620px); }
+  .row { flex-wrap:wrap; }
+  .row > .field { flex-basis:145px; }
+  textarea, select, input[type=number] { font-size:16px; }
+  button, .varlist label, .toggle { min-height:40px; }
+  input[type=range] { min-height:30px; }
+  .toggle { margin-bottom:2px; }
+}

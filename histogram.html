@@ -259,6 +259,7 @@
     border-top:1px solid var(--grid);
   }
 </style>
+<link rel="stylesheet" href="plot-input.css">
 </head>
 <body>
 
@@ -271,10 +272,17 @@
 
 <main class="layout">
 
-  <section class="panel input-panel">
-    <h2>データ入力</h2>
-    <textarea id="dataInput" placeholder="例:&#10;1, 2, 3, 4&#10;5 6 7&#10;8&#9;9&#10;10;11">12 15 11 18 22 9 14 19 25 13 16 20 17 12 14 21 15 18 10 23</textarea>
-    <p class="hint">対応する区切り文字: 半角スペース / 全角スペース / カンマ / 改行 / タブ / セミコロン。テキスト/CSVファイルのドロップにも対応。</p>
+  <section class="panel input-panel" id="input">
+    <h2><label for="dataInput">データ入力</label></h2>
+    <div class="input-actions">
+      <input id="fileInput" type="file" accept=".csv,.tsv,.txt,text/plain,text/csv,text/tab-separated-values" hidden>
+      <button id="openFile" type="button">ファイルを開く</button>
+      <button id="useExample" type="button">サンプルに戻す</button>
+    </div>
+    <p id="inputStatus" role="status">サンプルデータ</p>
+    <textarea id="dataInput" aria-describedby="inputHint" placeholder="例:&#10;1, 2, 3, 4&#10;5 6 7&#10;8&#9;9&#10;10;11">12 15 11 18 22 9 14 19 25 13 16 20 17 12 14 21 15 18 10 23</textarea>
+    <a class="jump" href="#graph">グラフを見る ↓</a>
+    <p class="hint" id="inputHint">対応する区切り文字: 半角スペース / 全角スペース / カンマ / 改行 / タブ / セミコロン。CSV・TSV・TXT（5 MB まで）はドロップも可能。</p>
 
     <h2>ビン設定</h2>
     <div class="row">
@@ -300,7 +308,7 @@
       <label class="toggle"><input type="checkbox" id="density"> 密度（面積が1になるよう正規化）</label>
     </div>
 
-    <div class="warning" id="warningBox"></div>
+    <div class="warning" id="warningBox" role="status"></div>
 
     <div class="btn-row">
       <button id="exportBtn" class="secondary" disabled>CSVエクスポート</button>
@@ -313,11 +321,11 @@
     </div>
   </section>
 
-  <section class="panel chart-panel">
-    <div class="chart-head">
+  <section class="panel chart-panel" id="graph">
+    <div class="chart-head"><a class="jump" href="#input">↑ 入力へ戻る</a>
       <h2 style="margin:0;">頻度分布</h2>
     </div>
-    <div class="chart-wrap" id="chartWrap">
+    <div class="chart-wrap" id="chartWrap" tabindex="0" role="region" aria-label="グラフ">
       <div class="empty-state" id="emptyState">データを入力してください（自動で描画されます）</div>
       <svg id="chart" style="display:none;"></svg>
       <div class="tooltip" id="tooltip"></div>
@@ -328,6 +336,7 @@
 
 <footer>すべての処理はブラウザ内で完結します。入力データは外部に送信されません。</footer>
 
+<script src="plot-input.js"></script>
 <script>
 (function(){
   "use strict";
@@ -363,12 +372,12 @@
   }
 
   function parseNumbers(text){
-    return text
+    const tokens = text
       .split(/[\s,、，;；]+/u)
       .map(s => s.trim())
-      .filter(s => s.length > 0)
-      .map(Number)
-      .filter(n => Number.isFinite(n));
+      .filter(s => s.length > 0);
+    const values = tokens.map(s => Number(s.replace(/^"([^"]+)"$/, '$1'))).filter(Number.isFinite);
+    return { values, skipped: tokens.length - values.length };
   }
 
   function mean(arr){ return arr.reduce((a,b)=>a+b,0) / arr.length; }
@@ -603,7 +612,7 @@
         tooltip.style.display = 'block';
         tooltip.style.left = (ev.clientX - wrapBox.left) + 'px';
         tooltip.style.top = (ev.clientY - wrapBox.top) + 'px';
-        tooltip.innerHTML = `[${fmt(b.start)}, ${fmt(b.end)})<br>` +
+        tooltip.innerHTML = `[${fmt(b.start)}, ${fmt(b.end)}${i === bins.length - 1 ? ']' : ')'}<br>` +
           (opts.density ? `密度: ${fmt(b.value)}` : `頻度: ${b.count}`);
       });
       rect.addEventListener('mouseleave', () => { tooltip.style.display = 'none'; });
@@ -615,7 +624,7 @@
     g.appendChild(el('line', { class:'axis-line', x1:0, x2:0, y1:0, y2:plotH }));
 
     // x ticks: pick edges at even intervals (max ~8 labels)
-    const maxLabels = 8;
+    const maxLabels = Math.max(2, Math.min(8, Math.floor(plotW / 56)));
     const step = Math.max(1, Math.ceil(bins.length / maxLabels));
     const tickIdx = [];
     for(let i=0;i<bins.length;i+=step) tickIdx.push(i);
@@ -657,7 +666,7 @@
 
   function run(){
     const raw = dataInput.value;
-    const values = parseNumbers(raw);
+    const { values, skipped } = parseNumbers(raw);
     showWarning('');
 
     if(values.length === 0){
@@ -679,12 +688,15 @@
       density: densityEl.checked
     };
 
+    const messages = [];
+    if(skipped) messages.push(`数値以外の項目を${skipped}件スキップしました。`);
     if(opts.logX && values.some(v => v <= 0)){
-      showWarning('X軸の対数ビンは正の数値のみで利用できます。0以下の値が含まれているため、線形ビンで描画します。');
+      messages.push('X軸の対数ビンは正の数値のみで利用できます。0以下の値が含まれているため、線形ビンで描画します。');
       opts.logX = false;
       logXEl.checked = false;
     }
 
+    showWarning(messages.join(" "));
     const result = buildBins(values, opts);
     renderChart(result, opts);
   }
@@ -759,16 +771,6 @@
   svgBtn.addEventListener('click', toSVG);
   window.addEventListener('resize', debounce(() => { if(lastBins) run(); }, 150));
 
-  // drop a text/CSV file onto the textarea to load it
-  dataInput.addEventListener('dragover', e => e.preventDefault());
-  dataInput.addEventListener('drop', e => {
-    const f = e.dataTransfer && e.dataTransfer.files[0];
-    if(!f) return;
-    e.preventDefault();
-    f.text().then(t => { dataInput.value = t; run(); });
-  });
-
-  // initial render with sample data
   run();
 })();
 </script>

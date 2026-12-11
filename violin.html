@@ -113,6 +113,7 @@
   }
   footer{padding:14px 28px; color:var(--ink-dim); font-size:11px; border-top:1px solid var(--grid);}
 </style>
+<link rel="stylesheet" href="plot-input.css">
 </head>
 <body>
 
@@ -125,9 +126,15 @@
 
 <main class="layout">
 
-  <section class="panel input-panel">
-    <h2>データ入力</h2>
-    <textarea id="dataInput" placeholder="グループ名, 値&#10;A, 12.3&#10;A, 14.1&#10;B, 9.8">A, 12.3
+  <section class="panel input-panel" id="input">
+    <h2><label for="dataInput">データ入力</label></h2>
+    <div class="input-actions">
+      <input id="fileInput" type="file" accept=".csv,.tsv,.txt,text/plain,text/csv,text/tab-separated-values" hidden>
+      <button id="openFile" type="button">ファイルを開く</button>
+      <button id="useExample" type="button">サンプルに戻す</button>
+    </div>
+    <p id="inputStatus" role="status">サンプルデータ</p>
+    <textarea id="dataInput" aria-describedby="inputHint" placeholder="グループ名, 値&#10;A, 12.3&#10;A, 14.1&#10;B, 9.8">A, 12.3
 A, 14.1
 A, 13.0
 A, 15.4
@@ -157,12 +164,13 @@ C, 19.9
 C, 18.4
 C, 17.9
 C, 20.3</textarea>
-    <p class="hint">各行「グループ名, 値」（カンマ・タブ・スペース区切り）。グループ名を省略し数値のみでも入力可（単一グループとして扱う）。エクセルの2列コピペ、テキスト/CSVファイルのドロップにも対応。</p>
+    <a class="jump" href="#graph">グラフを見る ↓</a>
+    <p class="hint" id="inputHint">各行「グループ名, 値」（カンマ・タブ・スペース区切り）。グループ名を省略し数値のみでも入力可（単一グループとして扱う）。エクセルの2列コピペ、CSV・TSV・TXT（5 MB まで）はドロップも可能。</p>
 
     <h2>使用するグループ</h2>
     <div class="varlist" id="varList"></div>
 
-    <div class="warning" id="warningBox"></div>
+    <div class="warning" id="warningBox" role="status"></div>
 
     <div class="readout">
       <h2>表示設定</h2>
@@ -187,9 +195,9 @@ C, 20.3</textarea>
     </div>
   </section>
 
-  <section class="panel chart-panel">
-    <div class="chart-head"><h2 style="margin:0;">バイオリンチャート</h2></div>
-    <div class="chart-wrap" id="chartWrap">
+  <section class="panel chart-panel" id="graph">
+    <div class="chart-head"><a class="jump" href="#input">↑ 入力へ戻る</a><h2 style="margin:0;">バイオリンチャート</h2></div>
+    <div class="chart-wrap" id="chartWrap" tabindex="0" role="region" aria-label="グラフ">
       <div class="empty-state" id="emptyState">データを入力してください（自動で描画されます）</div>
       <svg id="chart" style="display:none;"></svg>
     </div>
@@ -199,6 +207,7 @@ C, 20.3</textarea>
 
 <footer>すべての処理はブラウザ内で完結します。入力データは外部に送信されません。</footer>
 
+<script src="plot-input.js"></script>
 <script>
 (function(){
   "use strict";
@@ -251,8 +260,9 @@ C, 20.3</textarea>
 
   // "label, value" / "label<TAB>value" / "label value" / "value"
   function parseLine(line){
-    let parts = line.split(/[,\t;]/).map(t => t.trim()).filter(t => t.length > 0);
-    if(parts.length === 1) parts = parts[0].split(/\s+/);
+    const delim = PlotInput.delimiter(line);
+    const parts = PlotInput.fields(line, delim);
+    if(delim && (parts.length !== 2 || !parts[0])) return {valid:false};
     let label = null, valueStr;
     if(parts.length >= 2){
       valueStr = parts[parts.length - 1];
@@ -530,7 +540,7 @@ C, 20.3</textarea>
       return;
     }
 
-    if(parsed.skipped > 0) showWarning(`${parsed.skipped}行を読み込めずスキップしました（非数値の値）。`);
+    if(parsed.skipped > 0) showWarning(`${parsed.skipped}行を読み込めずスキップしました（欠損・列数不一致・非数値）。`);
 
     renderChart(activeOrder, parsed.groupMap, {
       bandwidth: parseFloat(bandwidthEl.value),
@@ -591,14 +601,6 @@ C, 20.3</textarea>
   showIqrEl.addEventListener('change', run);
   showPointsEl.addEventListener('change', run);
   window.addEventListener('resize', debounce(run, 200));
-
-  dataInput.addEventListener('dragover', e => e.preventDefault());
-  dataInput.addEventListener('drop', e => {
-    const f = e.dataTransfer && e.dataTransfer.files[0];
-    if(!f) return;
-    e.preventDefault();
-    f.text().then(t => { dataInput.value = t; run(); });
-  });
 
   run();
 })();
