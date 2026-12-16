@@ -61,7 +61,7 @@
   .field .val{color:var(--accent); font-variant-numeric:tabular-nums;}
   .row{display:flex; gap:10px;}
   .row > .field{flex:1;}
-  input[type="number"]{
+  input[type="number"], select{
     width:100%; background:var(--panel-2); border:1px solid var(--grid-strong); color:var(--ink);
     font-family:var(--mono); font-size:13px; padding:8px 9px; outline:none;
   }
@@ -147,9 +147,18 @@
 0.9, 1.6, 3.4
 3.3, 4.9, 6.0</textarea>
     <a class="jump" href="#graph">グラフを見る ↓</a>
-    <p class="hint" id="inputHint">列はカンマ・タブ・スペース区切り。エクセルから複数列をコピーして貼り付け可。1行目が数値でない場合は列名（ヘッダー）として扱います。CSV・TSV・TXT（5 MB まで）はドロップも可能。</p>
+    <p class="hint" id="inputHint">列はカンマ・タブ・スペース区切り。エクセルから複数列をコピーして貼り付け可。自動判定では1行目に文字列があると列名として扱います。CSV・TSV・TXT（5 MB まで）はドロップも可能。</p>
 
+    <div class="field">
+      <label for="headerMode">1行目の扱い</label>
+      <select id="headerMode">
+        <option value="auto">自動判定</option>
+        <option value="header">列名として使う</option>
+        <option value="data">データとして使う</option>
+      </select>
+    </div>
     <h2>使用する変数</h2>
+    <p class="hint">数値がある列を初期選択します。欠損・文字列は選択中の列だけで判定し、列数の異なる行は除外します。</p>
     <div class="varlist" id="varList"></div>
 
     <div class="warning" id="warningBox" role="status"></div>
@@ -198,6 +207,7 @@
   const $ = id => document.getElementById(id);
   const dataInput    = $('dataInput');
   const varList      = $('varList');
+  const headerMode   = $('headerMode');
   const warningBox   = $('warningBox');
   const binCountEl   = $('binCount');
   const binCountVal  = $('binCountVal');
@@ -233,9 +243,9 @@
     return (Math.round(num * 1000) / 1000).toString();
   }
 
-  function parseTable(text){
+  function parseTable(text, mode){
     const lines = text.split(/\r?\n/).filter(l => l.trim().length > 0);
-    if(lines.length === 0) return { names: [], columns: [], skipped: 0, rowCount: 0 };
+    if(lines.length === 0) return { names: [], columns: [], numeric: [], rowCount: 0 };
 
     // delimiter is decided once from the first line: comma/tab/semicolon if present
     // (so header names may contain spaces), otherwise whitespace
@@ -244,7 +254,8 @@
     const splitLine = l => PlotInput.fields(l, delim);
 
     const firstTokens = splitLine(lines[0]);
-    const firstIsHeader = firstTokens.some(t => !Number.isFinite(Number(t)));
+    const firstIsHeader = mode === 'header' ||
+      (mode === 'auto' && firstTokens.some(t => !Number.isFinite(Number(t))));
 
     let names, dataLines;
     if(firstIsHeader){
@@ -256,37 +267,59 @@
     }
 
     const colCount = names.length;
+    // Keep rows aligned until the user selects columns. Never guess at malformed widths.
     const columns = Array.from({length: colCount}, () => []);
-    const row = new Array(colCount);
-    let skipped = 0;
-
-    outer: for(const line of dataLines){
+    const numeric = new Array(colCount).fill(false);
+    for(const line of dataLines){
       const tokens = splitLine(line);
-      if(tokens.length !== colCount){ skipped++; continue; }
+      if(tokens.length !== colCount) continue;
       for(let i=0;i<colCount;i++){
-        const v = Number(tokens[i]);
-        if(tokens[i] === "" || !Number.isFinite(v)){ skipped++; continue outer; }
-        row[i] = v;
+        const value = tokens[i] === '' ? NaN : Number(tokens[i]);
+        if(Number.isFinite(value)) numeric[i] = true;
+        columns[i].push(value);
       }
-      for(let i=0;i<colCount;i++) columns[i].push(row[i]);
     }
-
-    return { names, columns: columns.map(c => Float64Array.from(c)), skipped, rowCount: dataLines.length };
+    return { names, numeric, columns: columns.map(c => Float64Array.from(c)), rowCount: dataLines.length };
   }
 
   function getParsed(){
     const text = dataInput.value;
-    if(text !== cacheText){ cacheText = text; cacheParsed = parseTable(text); }
+    if(text !== cacheText || cacheParsed.mode !== headerMode.value){
+      cacheText = text;
+      cacheParsed = parseTable(text, headerMode.value);
+      cacheParsed.mode = headerMode.value;
+    }
     return cacheParsed;
   }
 
-  function renderVarList(names){
-    const key = names.join('\u0000');
-    if(key === selKey) return; // unchanged: keep DOM and state
+  // All matrix cells share the same rows. Cache only the current selection.
+  function completeRows(parsed, indices){
+    const key = indices.join(',');
+    if(parsed.selectionKey === key) return parsed.complete;
+    const columns = indices.map(i => parsed.columns[i]);
+    const missing = new Uint8Array(columns[0].length);
+    let count = 0;
+    for(const column of columns){
+      for(let i=0;i<column.length;i++){
+        if(!missing[i] && !Number.isFinite(column[i])){
+          missing[i] = 1;
+          count++;
+        }
+      }
+    }
+    parsed.complete = count ? columns.map(c => c.filter((_, i) => !missing[i])) : columns;
+    parsed.selectionKey = key;
+    return parsed.complete;
+  }
+
+  function renderVarList(names, numeric){
+    const key = JSON.stringify([names, numeric, headerMode.value]);
+    if(key === selKey) return;
     selKey = key;
-    selected = names.map((_, i) => i < 12);
+    let remaining = 12;
+    selected = numeric.map(valid => valid && remaining-- > 0);
     varList.innerHTML = names.map((n, i) =>
-      `<label><input type="checkbox" data-idx="${i}" ${selected[i] ? "checked" : ""}><span class="swatch"></span>${esc(n)}</label>`
+      `<label><input type="checkbox" data-idx="${i}" ${numeric[i] ? (selected[i] ? "checked" : "") : "disabled"}><span class="swatch"></span>${esc(n)}${numeric[i] ? "" : "（数値なし）"}</label>`
     ).join('');
   }
   varList.addEventListener('change', e => {
@@ -527,7 +560,7 @@
     const parsed = getParsed();
     showWarning('');
 
-    if(parsed.names.length === 0 || parsed.columns.every(c => c.length === 0)){
+    if(parsed.names.length === 0){
       showWarning('数値データが見つかりません。入力形式を確認してください。');
       hideChart();
       varList.innerHTML = '';
@@ -535,7 +568,12 @@
       return;
     }
 
-    renderVarList(parsed.names);
+    renderVarList(parsed.names, parsed.numeric);
+    if(!parsed.numeric.some(Boolean)){
+      showWarning('数値のある列がありません。1行目の扱いや列数を確認してください。');
+      hideChart();
+      return;
+    }
 
     const activeIdx = [];
     parsed.names.forEach((_, i) => { if(selected[i]) activeIdx.push(i); });
@@ -552,20 +590,22 @@
       return;
     }
 
-    const rowLen = parsed.columns[0].length;
+    const columns = completeRows(parsed, activeIdx);
+    const rowLen = columns[0].length;
+    const skipped = parsed.rowCount - rowLen;
     if(rowLen < 2){
-      showWarning('有効なデータ行が不足しています。');
+      showWarning('選択した列すべてに数値がある行が2行以上必要です。欠損が多い列を外してください。');
       hideChart();
       return;
     }
 
     const msgs = [];
-    if(parsed.names.length > 12) msgs.push('初期表示は先頭12列です。使用する変数で最大40列まで選べます。');
-    if(parsed.skipped > 0) msgs.push(`${parsed.skipped}行を読み込めずスキップしました（欠損・列数不一致・非数値）。`);
+    if(parsed.numeric.filter(Boolean).length > 12) msgs.push('初期表示は数値がある先頭12列です。使用する変数で最大40列まで選べます。');
+    if(skipped > 0) msgs.push(`${skipped}行を読み込めずスキップしました（欠損・列数不一致・非数値）。`);
     if(activeIdx.length > 8) msgs.push('変数が多いため描画が大きくなります。横スクロールでご覧ください。');
     showWarning(msgs.join(' '));
 
-    renderMatrix(activeIdx.map(i => parsed.names[i]), activeIdx.map(i => parsed.columns[i]), {
+    renderMatrix(activeIdx.map(i => parsed.names[i]), columns, {
       binCount: parseInt(binCountEl.value, 10),
       pointSize: parseFloat(pointSizeEl.value),
       pointOpacity: parseFloat(pointOpEl.value),
@@ -573,7 +613,7 @@
     });
     pngBtn.disabled = false;
 
-    renderStats(activeIdx, rowLen, parsed.skipped, parsed.rowCount);
+    renderStats(activeIdx, rowLen, skipped, parsed.rowCount);
   }
 
   // coalesce rapid slider input into one render per frame
@@ -588,6 +628,7 @@
     return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), delay); };
   }
 
+  headerMode.addEventListener('change', run);
   dataInput.addEventListener('input', debounce(run, 250));
   binCountEl.addEventListener('input', scheduleRun);
   pointSizeEl.addEventListener('input', scheduleRun);

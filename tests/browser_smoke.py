@@ -91,6 +91,42 @@ try:
                 page.set_viewport_size({"width": width, "height": 800})
                 assert page.evaluate("document.documentElement.scrollWidth") == width
             page.set_viewport_size({"width": 320, "height": 780})
+        page.goto(base + "scatter-matrix.html")
+        stats = page.locator("#statsGrid .v")
+        choices = page.locator("#varList input")
+        textarea.fill("X,Y\n1,4\n2,5\n3,6\n4,8\n")
+        expect(stats).to_have_text(["2", "4", "4", "0"])
+        reference = page.locator("#chart").evaluate("c => c.toDataURL()")
+        textarea.fill("name,X,Y,spare\nA,1,4,7\nB,2,5,\nC,3,6,8\nD,4,8,bad\nE,5,99\n")
+        expect(stats).to_have_text(["3", "2", "5", "3"])
+        expect(choices.first).to_be_disabled()
+        choices.nth(3).uncheck()
+        expect(stats).to_have_text(["2", "4", "5", "1"])
+        assert page.locator("#chart").evaluate("c => c.toDataURL()") == reference
+        choices.nth(3).check()
+        expect(stats).to_have_text(["3", "2", "5", "3"])
+        textarea.fill("A,1,2\nB,2,4\nC,3,6\n")
+        expect(stats).to_have_text(["2", "2", "2", "0"])
+        page.locator("#headerMode").select_option("data")
+        expect(stats).to_have_text(["2", "3", "3", "0"])
+        textarea.fill("2024,2025\n1,2\n2,3")
+        page.locator("#headerMode").select_option("header")
+        expect(page.locator("#varList")).to_contain_text("2024")
+        expect(stats).to_have_text(["2", "2", "2", "0"])
+
+        page.goto(base + "scatter-matrix.html")
+        data = "name,X,Y\n" + "".join(f"A{i},{i},{i % 200}\n" for i in range(50000))
+        page.locator("#fileInput").set_input_files({"name": "large.csv", "mimeType": "text/csv", "buffer": data.encode()})
+        expect(stats).to_have_text(["2", "50000", "50000", "0"], timeout=15000)
+        page.locator("#showCorr").uncheck()
+        page.locator("#pointSize").press("ArrowRight")
+        expect(page.locator("#pointSizeVal")).to_have_text("3")
+        expect(page.locator("#chart")).to_be_visible()
+        assert page.evaluate("document.documentElement.scrollWidth") == 320
+        page.goto(base + "histogram.html")
+        for toggle in ["#logX", "#logY", "#density"]:
+            page.locator(toggle).check()
+            expect(page.locator("#chart")).to_be_visible()
         assert not errors, errors
         browser.close()
 finally:
